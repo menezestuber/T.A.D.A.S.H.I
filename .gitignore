@@ -1,0 +1,14 @@
+config.local.json
+secrets.local.json
+memory.json
+sandbox/
+*.bak
+hub.log
+*.wavnode_modules/
+tts_env/
+__pycache__/
+VoiceS/
+node_modules/
+tts_env/
+__pycache__/
+VoiceS/

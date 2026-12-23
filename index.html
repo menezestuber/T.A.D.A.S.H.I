@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>F.R.I.D.A.Y Hub</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --panel: #14181f;
+      --panel-2: #1c222c;
+      --border: #2c3543;
+      --text: #e6edf3;
+      --muted: #9aa7b8;
+      --accent: #2563eb;
+      --user: #1d4ed8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      font-size: 13px;
+    }
+    .status { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .controls { display: flex; align-items: center; gap: 12px; }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); }
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      gap: 12px;
+      min-height: 0;
+    }
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.45;
+      font-size: 14px;
+    }
+    .msg.user { align-self: flex-end; background: var(--user); }
+    .msg.assistant { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); }
+    .meta { display: block; margin-top: 6px; font-size: 11px; color: var(--muted); }
+    form.composer { display: flex; gap: 10px; }
+    input[type="text"], input[type="password"], select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 540px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+    .hint { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="status" id="statusBar">F.R.I.D.A.Y • carregando...</div>
+    <div class="controls">
+      <label class="check"><input type="checkbox" id="voiceToggle" checked /> Voz clonada</label>
+      <button id="openConfigBtn" type="button">Configurar</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="chat"></div>
+    <form class="composer" id="chatForm">
+      <input id="chatInput" type="text" placeholder="Digite algo, 'lembra que ...' ou '/cmd git status'" autocomplete="off" />
+      <button class="primary" type="submit" id="sendBtn">Enviar</button>
+    </form>
+  </main>
+
+  <div class="modal-backdrop" id="configModal" aria-hidden="true">
+    <div class="modal">
+      <h3 style="margin:0;">Configuração do F.R.I.D.A.Y</h3>
+
+      <div class="field">
+        <label for="cfgProviderMode">Modo do agente</label>
+        <select id="cfgProviderMode">
+          <option value="hybrid">Híbrido (porteira local + API)</option>
+          <option value="ollama">Só Ollama local</option>
+          <option value="nvidia">Só NVIDIA API</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="cfgNvidiaKey">Chave NVIDIA (salva local e mascarada)</label>
+        <div class="row">
+          <input id="cfgNvidiaKey" type="password" placeholder="Cole nvapi-... (vazio mantém a atual)" />
+          <button id="toggleKeyBtn" type="button">Ver</button>
+        </div>
+        <span class="hint" id="maskedKeyHint">Chave salva: nenhuma</span>
+      </div>
+
+      <div class="field">
+        <div class="row" style="justify-content:space-between;">
+          <label for="cfgNvidiaModel">Modelo NVIDIA</label>
+          <button id="fetchNvidiaBtn" type="button">Buscar da API</button>
+        </div>
+        <select id="cfgNvidiaModel"></select>
+      </div>
+
+      <div class="field">
+        <div class="row" style="justify-content:space-between;">
+          <label for="cfgOllamaModel">Modelo Ollama local</label>
+          <button id="fetchOllamaBtn" type="button">Ler Ollama</button>
+        </div>
+        <select id="cfgOllamaModel"></select>
+        <span class="hint" id="ollamaCountHint">0 modelo(s) detectado(s).</span>
+      </div>
+
+      <label class="check">
+        <input type="checkbox" id="cfgAgentCmdEnabled" />
+        <span>Permitir execução de CMD / Agente (whitelist na sandbox)</span>
+      </label>
+
+      <div class="modal-actions">
+        <button id="clearKeyBtn" type="button">Limpar key</button>
+        <button id="closeConfigBtn" type="button">Cancelar</button>
+        <button class="primary" id="saveConfigBtn" type="button">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      config: null,
+      history: [],
+      busy: false,
+      clearKeyRequested: false
+    };
+
+    const el = {
+      statusBar: document.getElementById("statusBar"),
+      voiceToggle: document.getElementById("voiceToggle"),
+      openConfigBtn: document.getElementById("openConfigBtn"),
+      chat: document.getElementById("chat"),
+      chatForm: document.getElementById("chatForm"),
+      chatInput: document.getElementById("chatInput"),
+      sendBtn: document.getElementById("sendBtn"),
+      configModal: document.getElementById("configModal"),
+      cfgProviderMode: document.getElementById("cfgProviderMode"),
+      cfgNvidiaKey: document.getElementById("cfgNvidiaKey"),
+      toggleKeyBtn: document.getElementById("toggleKeyBtn"),
+      maskedKeyHint: document.getElementById("maskedKeyHint"),
+      cfgNvidiaModel: document.getElementById("cfgNvidiaModel"),
+      fetchNvidiaBtn: document.getElementById("fetchNvidiaBtn"),
+      cfgOllamaModel: document.getElementById("cfgOllamaModel"),
+      fetchOllamaBtn: document.getElementById("fetchOllamaBtn"),
+      ollamaCountHint: document.getElementById("ollamaCountHint"),
+      cfgAgentCmdEnabled: document.getElementById("cfgAgentCmdEnabled"),
+      clearKeyBtn: document.getElementById("clearKeyBtn"),
+      closeConfigBtn: document.getElementById("closeConfigBtn"),
+      saveConfigBtn: document.getElementById("saveConfigBtn")
+    };
+
+    function updateStatusBar() {
+      const cfg = state.config || {};
+      const cmdTag = cfg.agentCmdEnabled ? "CMD: ON" : "CMD: OFF";
+      el.statusBar.textContent =
+        `F.R.I.D.A.Y • ${cfg.providerMode || "hybrid"} • nv: ${cfg.nvidiaModel || "-"} • ollama: ${cfg.ollamaModel || "-"} • ${cmdTag}`;
+    }
+
+    function appendMessage(role, text, meta = "") {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      if (meta) {
+        const span = document.createElement("span");
+        span.className = "meta";
+        span.textContent = meta;
+        div.appendChild(span);
+      }
+      el.chat.appendChild(div);
+      el.chat.scrollTop = el.chat.scrollHeight;
+    }
+
+    function fillSelect(select, options, selectedValue, fallbackLabel) {
+      const list = Array.isArray(options) && options.length
+        ? options
+        : (selectedValue ? [{ id: selectedValue, label: fallbackLabel || selectedValue }] : []);
+      select.innerHTML = "";
+      for (const item of list) {
+        const id = typeof item === "string" ? item : item.id;
+        const label = typeof item === "string" ? item : (item.label || item.id);
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = label;
+        select.appendChild(opt);
+      }
+      if (selectedValue && ![...select.options].some((o) => o.value === selectedValue)) {
+        const opt = document.createElement("option");
+        opt.value = selectedValue;
+        opt.textContent = fallbackLabel || selectedValue;
+        select.appendChild(opt);
+      }
+      if (selectedValue) select.value = selectedValue;
+    }
+
+    async function loadConfig() {
+      const res = await fetch("/api/config");
+      const cfg = await res.json();
+      state.config = cfg;
+      updateStatusBar();
+      return cfg;
+    }
+
+    async function openConfigModal() {
+      state.clearKeyRequested = false;
+      el.cfgNvidiaKey.value = "";
+      el.cfgNvidiaKey.type = "password";
+      el.toggleKeyBtn.textContent = "Ver";
+
+      const cfg = await loadConfig();
+      el.cfgProviderMode.value = cfg.providerMode || "hybrid";
+      el.maskedKeyHint.textContent = cfg.hasNvidiaKey ? `Chave salva: ${cfg.maskedNvidiaKey}` : "Chave salva: nenhuma";
+      el.cfgAgentCmdEnabled.checked = Boolean(cfg.agentCmdEnabled);
+
+      fillSelect(el.cfgNvidiaModel, cfg.curatedNvidiaModels, cfg.nvidiaModel);
+      fillSelect(el.cfgOllamaModel, [cfg.ollamaModel].filter(Boolean), cfg.ollamaModel);
+
+      el.configModal.classList.add("open");
+      await Promise.all([refreshOllamaModels(), refreshNvidiaModels()]);
+    }
+
+    async function refreshOllamaModels() {
+      try {
+        const res = await fetch("/api/ollama/models");
+        const data = await res.json();
+        const models = Array.isArray(data.models) ? data.models : [];
+        el.ollamaCountHint.textContent = `${models.length} modelo(s) detectado(s).`;
+        fillSelect(el.cfgOllamaModel, models, el.cfgOllamaModel.value || state.config?.ollamaModel);
+      } catch {
+        el.ollamaCountHint.textContent = "Falha ao ler Ollama.";
+      }
+    }
+
+    async function refreshNvidiaModels() {
+      try {
+        const res = await fetch("/api/nvidia/models", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nvidiaApiKey: el.cfgNvidiaKey.value.trim() })
+        });
+        const data = await res.json();
+        fillSelect(el.cfgNvidiaModel, data.models, el.cfgNvidiaModel.value || state.config?.nvidiaModel);
+      } catch {
+        // mantém lista atual
+      }
+    }
+
+    async function saveConfigModal() {
+      const payload = {
+        providerMode: el.cfgProviderMode.value,
+        nvidiaModel: el.cfgNvidiaModel.value,
+        ollamaModel: el.cfgOllamaModel.value,
+        agentCmdEnabled: el.cfgAgentCmdEnabled.checked,
+        clearNvidiaKey: state.clearKeyRequested
+      };
+      if (el.cfgNvidiaKey.value.trim()) {
+        payload.nvidiaApiKey = el.cfgNvidiaKey.value.trim();
+      }
+
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        appendMessage("assistant", data.error || "Erro ao salvar configuração.", "config");
+        return;
+      }
+
+      state.config = { ...state.config, ...data };
+      updateStatusBar();
+      el.configModal.classList.remove("open");
+      appendMessage(
+        "assistant",
+        `Configuração salva localmente. CMD/Agente: ${data.agentCmdEnabled ? "ATIVADO" : "DESATIVADO"}.`,
+        `${data.providerMode} • ${data.nvidiaModel}`
+      );
+    }
+
+    async function playTts(text) {
+      if (!el.voiceToggle.checked || !text) return;
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language: "pt" })
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.onended = () => URL.revokeObjectURL(url);
+        await audio.play();
+      } catch {
+        // ignora falha de áudio para não travar o chat
+      }
+    }
+
+    el.openConfigBtn.addEventListener("click", openConfigModal);
+    el.closeConfigBtn.addEventListener("click", () => el.configModal.classList.remove("open"));
+    el.toggleKeyBtn.addEventListener("click", () => {
+      const isPass = el.cfgNvidiaKey.type === "password";
+      el.cfgNvidiaKey.type = isPass ? "text" : "password";
+      el.toggleKeyBtn.textContent = isPass ? "Ocultar" : "Ver";
+    });
+    el.clearKeyBtn.addEventListener("click", () => {
+      state.clearKeyRequested = true;
+      el.cfgNvidiaKey.value = "";
+      el.maskedKeyHint.textContent = "Chave será removida ao salvar.";
+    });
+    el.fetchOllamaBtn.addEventListener("click", refreshOllamaModels);
+    el.fetchNvidiaBtn.addEventListener("click", refreshNvidiaModels);
+    el.saveConfigBtn.addEventListener("click", saveConfigModal);
+
+    el.chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (state.busy) return;
+      const text = el.chatInput.value.trim();
+      if (!text) return;
+
+      el.chatInput.value = "";
+      appendMessage("user", text);
+      state.busy = true;
+      el.sendBtn.disabled = true;
+
+      try {
+        if (text.toLowerCase().startsWith("/cmd ")) {
+          const cmd = text.slice(5).trim();
+          const res = await fetch("/api/agent/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cmd })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            appendMessage("assistant", data.error || `Erro ${res.status} no CMD.`, `agent • ${res.status}`);
+            return;
+          }
+          const out = [data.stdout, data.stderr].filter(Boolean).join("\n") || "(sem saída)";
+          appendMessage("assistant", out, `cmd • ${data.command}`);
+          return;
+        }
+
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, history: state.history.slice(-8) })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          appendMessage("assistant", data.error || "Falha no chat.", "erro");
+          return;
+        }
+
+        const reply = String(data.reply || "");
+        state.history.push({ role: "user", content: text }, { role: "assistant", content: reply });
+        const suffix = data.usedFallback ? " (fallback)" : "";
+        appendMessage("assistant", reply, `${data.provider || "-"} • ${data.model || "-"}${suffix}`);
+        await playTts(reply);
+      } catch (err) {
+        appendMessage("assistant", err.message || "Erro de rede.", "erro");
+      } finally {
+        state.busy = false;
+        el.sendBtn.disabled = false;
+        el.chatInput.focus();
+      }
+    });
+
+    loadConfig().catch(() => {
+      el.statusBar.textContent = "F.R.I.D.A.Y • offline";
+    });
+  </script>
+</body>
+</html>
